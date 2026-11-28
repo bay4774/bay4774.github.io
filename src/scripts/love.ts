@@ -3,11 +3,13 @@ import { getLoveStats, getAnniversaries, formatLoveDate } from '../lib/love-date
 import { createLoveEditor, type LoveEntry } from './love-editor';
 import { customAnniversaries, customDatesInMonth } from '../lib/love-records.mjs';
 import '../styles/love-editor.css';
+import { createAtlasPanel, createYearbookPanel, createRevisit } from './love-atlas';
+import { createReadingTools } from './love-reading';
 
 interface Photo { title: string; caption: string; mime: string; data: string; width: number; height: number; category?: 'travel' | 'daily' | 'couple'; date?: string; location?: string; trip?: string; dateLabel?: string; }
 interface Letter { id: string; title: string; context: string; date?: string; paragraphs: string[]; signature: string; }
 interface Story { version: number; boyName: string; girlName: string; nickname: string; meetDate: string; relationshipDate: string; intro: string; heroPhotoIndex?: number; storyPhotoIndexes?: number[]; cloud?: {apiUrl:string;token:string}; chapters: {title: string; text: string}[]; letter: {title: string; paragraphs: string[]; signature: string}; letters?: Letter[]; loveNotes?: {title: string; text: string}[]; photos: Photo[]; }
-type PanelId = 'today' | 'story' | 'album' | 'diary' | 'dates' | 'letters';
+type PanelId = 'today' | 'story' | 'album' | 'atlas' | 'diary' | 'dates' | 'letters' | 'yearbook';
 const main = document.querySelector<HTMLElement>('#main-content')!;
 const gate = document.querySelector<HTMLElement>('#love-gate')!;
 const storyRoot = document.querySelector<HTMLElement>('#love-story')!;
@@ -31,8 +33,10 @@ let dateRefreshers: (() => void)[] = [];
 let selectPanel: (id: PanelId, focus?: boolean) => void = () => {};
 let editor: ReturnType<typeof createLoveEditor> | null = null;
 let cloudEntries: LoveEntry[] = [];
-let albumView = {category:'all', query:'', trip:''};
+let albumView = {category:'all', query:'', trip:'', city:''};
 let calendarView: {year:number;month:number;selected:string} | null = null;
+let atlasView: {city?:string;year?:number} = {};
+let readingTools: ReturnType<typeof createReadingTools> | null = null;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function allAnniversaries(data: Story, now = new Date()) {
@@ -93,9 +97,41 @@ async function fetchEnvelope(url: string, signal?: AbortSignal) {
   const response = await fetch(url, {cache: 'no-store', signal});
   if (!response.ok) throw new Error('RESOURCE_UNAVAILABLE'); return response.json();
 }
+function atlasOptions(data: Story) {
+  return {
+    data, entries: cloudEntries, viewState: atlasView,
+    image: (index: number) => imageButton(index),
+    onAlbum: (city?: string) => {
+      albumView = {category: city ? 'travel' : 'all', query: '', trip: '', city: city ?? ''};
+      const search = storyRoot.querySelector<HTMLInputElement>('#album-search');
+      if (search) {
+        search.value = albumView.query;
+        const trip = storyRoot.querySelector<HTMLSelectElement>('#album-trip');
+        if (trip) trip.value = '';
+        const citySelect = storyRoot.querySelector<HTMLSelectElement>('#album-city');
+        if (citySelect) citySelect.value = city ?? '';
+        storyRoot.querySelector<HTMLButtonElement>(`[data-category="${albumView.category}"]`)?.click();
+        search.dispatchEvent(new Event('input'));
+      }
+      selectPanel('album', true);
+    },
+    onDiary: () => selectPanel('diary', true),
+  };
+}
+function quickRecord(kind: 'photo' | 'diary' | 'anniversary') {
+  const id = kind === 'photo' ? 'album' : kind === 'diary' ? 'diary' : 'dates';
+  selectPanel(id);
+  const section = document.getElementById(`panel-${id}`);
+  const details = section?.querySelector<HTMLDetailsElement>('.editor-details');
+  if (details) {
+    details.open = true;
+    details.scrollIntoView({behavior: reduceMotion.matches ? 'instant' : 'smooth', block:'start'});
+    details.querySelector<HTMLInputElement>('input:not([type=file]),textarea')?.focus({preventScroll:true});
+  }
+}
 function overview(data: Story) {
   const panel = e('section');
-  const cover = e('div', 'couple-cover'), words = e('div', 'cover-words');
+  const spread = e('div', 'museum-spread'), words = e('div', 'museum-reading');
   const title = e('h2'); title.append(document.createTextNode('从心动，'), e('br'), document.createTextNode('到我们。'));
   const dayCount = e('div', 'relationship-count'), day = e('strong');
   dayCount.append(e('span', '', '在一起的第'), day, e('span', '', '天'));
@@ -105,22 +141,44 @@ function overview(data: Story) {
     const fact = e('div'); fact.append(e('p', '', label), value); stats.append(fact);
   }
   dateRefreshers.push(() => { const values = getLoveStats(data.meetDate, data.relationshipDate); day.textContent = String(values.togetherDayNumber); met.textContent = `${values.metDays} 天`; waiting.textContent = `${values.waitingDays} 天`; });
-  const actions = e('div', 'cover-actions'); actions.append(go('一起翻相册 ↗', 'album', 'love-button primary'), go('看看我们的纪念日', 'dates'));
-  words.append(e('p', 'couple-names', `${data.boyName} & ${data.girlName}`), title, e('p', 'cover-since', `${formatLoveDate(data.relationshipDate)}，我们正式在一起了。`), dayCount, e('p', 'cover-message', '从这一天起，喜欢有了回应，往后的日子也有了同一个名字：我们。'), actions);
-  const photo = e('figure', 'cover-photo'), heroIndex = Math.min(Math.max(data.heroPhotoIndex ?? 0, 0), data.photos.length - 1);
+  const actions = e('div', 'cover-actions'); actions.append(go('一起翻相册 ↗', 'album', 'love-button primary'));
+  words.append(title, e('p', 'couple-names', `${data.boyName} & ${data.girlName}`), dayCount, e('p', 'cover-since', `${formatLoveDate(data.relationshipDate)}，我们正式在一起了。`), e('p', 'cover-message', '从这一天起，喜欢有了回应，往后的日子也有了同一个名字：我们。'), actions, stats);
+  const photo = e('figure', 'museum-portrait'), heroIndex = Math.min(Math.max(data.heroPhotoIndex ?? 0, 0), data.photos.length - 1);
   photo.append(imageButton(heroIndex, false), e('figcaption', '', '你在镜头里，也在我想认认真真过好的日子里。'));
-  cover.append(words, photo); panel.append(cover, stats);
-  const growth = e('aside', 'growth-entry'), growthWords = e('div');
-  growthWords.append(e('h3', '', '她的成长相册'), e('p', '', '从小时候到现在，把每一个时期的她，认真收藏在独立的一册里。'));
-  const growthLink = e('a', 'love-button primary', '翻开成长相册 ↗');
-  growthLink.href = main.dataset.growthUrl!;
-  growth.append(growthWords, growthLink); panel.append(growth);
-  const today = e('div', 'today-grid'), next = e('article', 'next-anniversary'), nextTitle = e('h3'), nextCount = e('strong'), nextTime = e('p');
+  const next = e('article', 'next-anniversary'), nextTitle = e('h3'), nextCount = e('strong'), nextTime = e('p');
   const nextBig = e('div', 'anniversary-big'); nextBig.append(nextCount, e('span', '', '天后'));
   next.append(nextTitle, nextBig, nextTime, go('打开纪念日日历 ↗', 'dates'));
   dateRefreshers.push(() => { const upcoming = allAnniversaries(data)[0]; if (upcoming) { nextTitle.textContent = upcoming.title; nextCount.textContent = String(upcoming.daysUntil); nextBig.lastElementChild!.textContent = upcoming.daysUntil === 0 ? '就是今天' : '天后'; nextTime.textContent = formatLoveDate(upcoming.date); } });
   const note = e('article', 'today-letter'); note.append(e('h3', '', '有些话，想一直说给你听'), e('p', '', '以前想把喜欢说给你听。现在想把每一个普通的明天，都和你一起过得认真。'), go('打开写给你的信 ↗', 'letters'));
-  today.append(next, note); panel.append(today);
+  words.append(next, note); spread.append(photo, words); panel.append(spread);
+
+  const collection = e('section', 'museum-collection'), intro = e('header', 'museum-intro');
+  intro.append(e('h2', '', '把日子，慢慢收藏。'), e('p', '', '照片、故事和写下的心意，在这里各有位置。想念的时候，就回来翻一页。'));
+  const index = e('div', 'collection-index');
+  const cities = new Set(data.photos.filter(photo => photo.category === 'travel' && photo.location).map(photo => photo.location));
+  for (const item of [
+    {label:'回忆相册', value:`${data.photos.length} 张照片`, detail:'合照、旅行，和日常里的你', target:'album'},
+    {label:'足迹馆', value:`${cities.size} 座城市`, detail:'把一起走过的地方重新打开', target:'atlas'},
+    {label:'写给你的信', value:`${data.letters?.length || 1} 封信`, detail:'在一起之前的心意，和之后的认真', target:'letters'},
+    {label:'年度特刊', value:'按年重读', detail:'把有日期的记录，编成一册', target:'yearbook'},
+  ] as const) {
+    const row = button('', () => selectPanel(item.target, true), 'collection-row'), copy = e('span');
+    copy.append(e('strong','',item.label),e('span','',item.detail));
+    row.append(copy,e('span','collection-value',item.value),e('span','collection-arrow','↗')); index.append(row);
+  }
+  collection.append(intro,index); panel.append(collection);
+
+  const capture = e('section','quick-record'), captureCopy=e('div');
+  captureCopy.append(e('h3','','今天，也值得一页'), e('p','','一张新照片，一段小日记，或下次想一起庆祝的日子。'));
+  const captureActions=e('div','quick-record-actions');
+  if (editor) captureActions.append(button('上传照片',()=>quickRecord('photo')),button('写恋爱日记',()=>quickRecord('diary')),button('添加纪念日',()=>quickRecord('anniversary')));
+  else captureActions.append(go('翻看已有回忆 ↗','album'));
+  capture.append(captureCopy,captureActions); panel.append(capture,createRevisit(atlasOptions(data)));
+
+  const growth = e('aside', 'growth-entry'), growthWords = e('div');
+  growthWords.append(e('h3', '', '她的成长相册'), e('p', '', '从小时候到现在，把每一个时期的她，认真收藏在独立的一册里。'));
+  const growthLink = e('a', 'love-button primary', '翻开成长相册 ↗'); growthLink.href = main.dataset.growthUrl!;
+  growth.append(growthWords, growthLink); panel.append(growth);
   const memoryHead = e('div', 'section-heading'); memoryHead.append(e('h3', '', '把你放进每一页回忆'), go(`查看全部 ${data.photos.length} 张 ↗`, 'album'));
   const preview = e('div', 'memory-preview');
   [data.storyPhotoIndexes?.[0] ?? 1, 5, 8, 12].filter(index => index < data.photos.length).forEach(index => preview.append(figure(index)));
@@ -159,14 +217,18 @@ function albumPanel(data: Story) {
   const trips = [...new Set(data.photos.map(photo => photo.trip).filter((trip): trip is string => !!trip))];
   for (const trip of ['', ...trips]) { const option = e('option', '', trip || '全部行程'); option.value = trip; tripSelect.append(option); }
   tripSelect.value = trips.includes(albumView.trip) ? albumView.trip : ''; tripLabel.append(tripSelect);
+  const cityLabel = e('label', 'album-city', '所在城市'), citySelect = e('select'); citySelect.id = 'album-city';
+  const cities = [...new Set(data.photos.map(photo => photo.location).filter((city):city is string => !!city))];
+  for (const city of ['', ...cities]) { const option = e('option', '', city || '全部城市'); option.value = city; citySelect.append(option); }
+  citySelect.value = cities.includes(albumView.city) ? albumView.city : ''; cityLabel.append(citySelect);
   const count = e('p', 'album-count'); count.setAttribute('role', 'status');
   const grid = e('div', 'album-grid'), empty = e('p', 'album-empty', '还没有找到这段回忆，换一个词试试。'); empty.hidden = true;
   let category = albumView.category, visibleIndexes: number[] = [];
   const filterButtons: HTMLButtonElement[] = [];
   function update() {
-    albumView = {category, query:input.value, trip:tripSelect.value};
+    albumView = {category, query:input.value, trip:tripSelect.value, city:citySelect.value};
     const query = input.value.trim().normalize('NFKC').toLocaleLowerCase();
-    visibleIndexes = data.photos.map((photo, index) => ({photo, index})).filter(({photo}) => (category === 'all' || photo.category === category) && (!tripSelect.value || photo.trip === tripSelect.value) && [photo.title, photo.caption, photo.location, photo.trip, photo.dateLabel].filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase().includes(query)).map(({index}) => index);
+    visibleIndexes = data.photos.map((photo, index) => ({photo, index})).filter(({photo}) => (category === 'all' || photo.category === category) && (!tripSelect.value || photo.trip === tripSelect.value) && (!citySelect.value || photo.location === citySelect.value) && [photo.title, photo.caption, photo.location, photo.trip, photo.dateLabel].filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase().includes(query)).map(({index}) => index);
     grid.replaceChildren(); visibleIndexes.forEach(index => grid.append(figure(index, () => visibleIndexes)));
     count.textContent = `找到 ${visibleIndexes.length} 张回忆 · 共 ${data.photos.length} 张`; empty.hidden = visibleIndexes.length > 0;
     filterButtons.forEach(node => node.setAttribute('aria-pressed', String(node.dataset.category === category)));
@@ -175,7 +237,7 @@ function albumPanel(data: Story) {
     const total = id === 'all' ? data.photos.length : data.photos.filter(photo => photo.category === id).length;
     const node = button(`${title} · ${total}`, () => { category = id; update(); }, 'filter-button'); node.dataset.category = id; node.setAttribute('aria-pressed', String(id === 'all')); filterButtons.push(node); filters.append(node);
   }
-  input.addEventListener('input', update); tripSelect.addEventListener('change', update); tools.append(filters, tripLabel, searchLabel); panel.append(tools, count, grid, empty); update(); return panel;
+  input.addEventListener('input', update); tripSelect.addEventListener('change', update); citySelect.addEventListener('change', update); tools.append(filters, cityLabel, tripLabel, searchLabel); panel.append(tools, count, grid, empty); update(); return panel;
 }
 function isoDay(now: Date) { return new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now); }
 function datesPanel(data: Story) {
@@ -248,7 +310,7 @@ function lettersPanel(data: Story) {
     const letter = letters[index];
     choices.forEach((node, i) => { node.setAttribute('aria-selected',String(i === index)); node.tabIndex = i === index ? 0 : -1; });
     sheet.setAttribute('aria-labelledby', choices[index].id);
-    sheet.replaceChildren(e('p', 'letter-context', letter.context), e('h3', '', letter.title));
+    sheet.replaceChildren(e('h3', '', letter.title),e('p', 'letter-context', letter.context));
     if (letter.date) sheet.append(e('p', 'letter-date', formatLoveDate(letter.date)));
     const body = e('div', 'letter-body'); letter.paragraphs.forEach(paragraph => body.append(e('p', '', paragraph))); body.append(e('p', 'letter-signature', letter.signature)); sheet.append(body);
     if (focus) choices[index].focus();
@@ -266,7 +328,7 @@ function animatePanel(panel: HTMLElement) {
     if (!entry.isIntersecting) return;
     entry.target.animate([{opacity:.35,transform:'translateY(16px)'},{opacity:1,transform:'translateY(0)'}], {duration:560,easing:'cubic-bezier(.2,.65,.3,1)'}); observer?.unobserve(entry.target);
   }), {threshold:.06});
-  panel.querySelectorAll('.cover-words>*,.cover-photo,.relationship-facts>div,.today-grid>article,.section-heading,.memory-photo,.promise-list>div,.timeline-copy,.scene,.anniversary-row,.letter-sheet').forEach(node=>observer!.observe(node));
+  panel.querySelectorAll('.museum-reading>*,.museum-portrait,.museum-intro,.collection-row,.quick-record,.growth-entry,.relationship-facts>div,.section-heading,.memory-photo,.promise-list>div,.timeline-copy,.scene,.anniversary-row,.letter-sheet,.atlas-layout,.yearbook-volume>*,.atlas-revisit>*').forEach(node=>observer!.observe(node));
 }
 function renderStory(data: Story) {
   storyRoot.replaceChildren(); photoUrls = data.photos.map(photo=>blobUrl(photo.data,photo.mime)); data.photos.forEach(photo=>{photo.data='';});
@@ -294,12 +356,15 @@ function renderStory(data: Story) {
       refreshViews();
     }});
   }
-  const masthead = e('header','journal-masthead'), identity = e('div'); identity.append(e('h1','','我们的小世界'),e('p','names',`${data.boyName} 与 ${data.girlName} · 一起把日子过成故事`)); masthead.append(identity);
+  const masthead = e('header','journal-masthead'), identity = e('div'); identity.append(e('h1','','拾光纪'),e('p','journal-subtitle','Our Lifetime Atlas'),e('p','names',`${data.boyName} 与 ${data.girlName} · 一起把日子过成故事`));
+  readingTools?.dispose(); readingTools=createReadingTools(); masthead.append(identity,readingTools.element);
   const nav = e('nav','journal-nav'); nav.setAttribute('role','tablist'); nav.setAttribute('aria-label','纪念册栏目');
   const sections: {id:PanelId;label:string;node:HTMLElement}[] = [
     {id:'today',label:'我们的今天',node:overview(data)}, {id:'story',label:'故事时间线',node:storyPanel(data)}, {id:'album',label:'回忆相册',node:albumPanel(data)},
+    {id:'atlas',label:'足迹馆',node:createAtlasPanel(atlasOptions(data))},
     {id:'diary',label:'恋爱日记',node:editor?.diaryPanel ?? heading('把日子，慢慢写下来', '云端记录功能尚未配置。已有回忆仍可正常查看。')},
     {id:'dates',label:'纪念日',node:datesPanel(data)}, {id:'letters',label:'写给你的信',node:lettersPanel(data)},
+    {id:'yearbook',label:'年度特刊',node:createYearbookPanel(atlasOptions(data))},
   ];
   const tabs: HTMLButtonElement[] = [];
   selectPanel = (id, focus=false) => {
@@ -321,7 +386,7 @@ function renderStory(data: Story) {
     // refreshing only views that depend on newly synchronized records.
     const top = window.scrollY, focused = document.activeElement as HTMLElement | null;
     dateRefreshers = [];
-    for (const [id, build] of [['today', overview], ['album', albumPanel], ['dates', datesPanel]] as const) {
+    for (const [id, build] of [['today', overview], ['album', albumPanel], ['dates', datesPanel], ['atlas', (data:Story)=>createAtlasPanel(atlasOptions(data))], ['yearbook', (data:Story)=>createYearbookPanel(atlasOptions(data))]] as const) {
       const section = sections.find(item => item.id === id)!;
       const previous = section.node, next = build(data);
       next.id = previous.id; next.hidden = previous.hidden;
@@ -338,15 +403,17 @@ function renderStory(data: Story) {
   };
   const end=e('div','journal-end');end.append(e('p','','这里的每一页，都想和你一起慢慢写下去。'),button('收好回忆，锁定页面',()=>lock()));
   storyRoot.append(masthead);
+  storyRoot.append(nav);
   if (editor) storyRoot.append(editor.statusElement);
-  storyRoot.append(nav,...sections.map(section=>section.node),end);
+  storyRoot.append(...sections.map(section=>section.node),end);
   gate.hidden=true;storyRoot.hidden=false;lockButton.hidden=false;selectPanel('today');timer=setInterval(()=>dateRefreshers.forEach(update=>update()),30000);
   const title=masthead.querySelector('h1')!;title.tabIndex=-1;title.focus({preventScroll:true});
   if (editor) void editor.start();
 }
 function lock(focus=true) {
   generation++;request?.abort();request=null;observer?.disconnect();observer=null;if(timer)clearInterval(timer);timer=undefined;dateRefreshers=[];
-  editor?.stop(); editor=null; cloudEntries=[]; albumView={category:'all',query:'',trip:''}; calendarView=null;
+  editor?.stop(); editor=null; cloudEntries=[]; albumView={category:'all',query:'',trip:'',city:''}; calendarView=null;
+  readingTools?.dispose();readingTools=null;atlasView={};
   selectPanel=()=>{};
   dialog.close();largePhoto.removeAttribute('src');largePhoto.alt='';for(const id of ['photo-title','photo-caption','photo-position'])document.getElementById(id)!.textContent='';
   storyRoot.replaceChildren();storyRoot.hidden=true;urls.forEach(url=>URL.revokeObjectURL(url));urls=[];photoUrls=[];viewerIndexes=[];

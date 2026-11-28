@@ -1,0 +1,134 @@
+.atlas-layout { display: grid; grid-template-columns: minmax(180px, .65fr) minmax(0, 2fr); gap: clamp(32px, 6vw, 92px); align-items: start; }
+.atlas-navigation, .atlas-exhibit { min-width: 0; }
+.atlas-navigation { position: sticky; top: 28px; }
+.atlas-city-list { display: flex; flex-direction: column; gap: 18px; }
+.atlas-city-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 84px; width: 100%; padding: 16px 20px; border: 0; background: transparent; color: var(--ink); text-align: left; transition: background-color 180ms, transform 180ms; }
+.atlas-city-choice > span { font: 500 clamp(30px, 3.8vw, 52px) / 1.2 var(--serif); }
+.atlas-city-choice small { font-size: 14px; line-height: 1.6; color: var(--muted); }
+.atlas-city-choice[aria-pressed='true'] { background: var(--rose); color: var(--accent); }
+.atlas-city-choice:hover { background: var(--rose-deep); }
+.atlas-city-choice:active { transform: translateX(3px); }
+.atlas-city-choice:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.atlas-ledger { margin: 36px 20px 16px; font-size: 16px; line-height: 1.8; }
+.atlas-reading-note, .atlas-photo-meta { font-size: 14px; line-height: 1.8; color: var(--muted); }
+.atlas-city-photo .photo-open { display: block; width: 100%; }
+.atlas-city-photo img { display: block; width: 100%; height: min(60vh, 540px); object-fit: contain; background: var(--rose); }
+.atlas-city-photo figcaption { padding-top: 20px; }
+.atlas-city-photo figcaption strong, .atlas-revisit-photo figcaption strong { display: block; font-size: 17px; font-weight: 500; line-height: 1.7; }
+.atlas-photo-caption { margin-top: 8px; font-size: 16px; line-height: 1.9; }
+.atlas-city-note { padding: 24px 0; }
+.atlas-city-note > p { font-size: 16px; line-height: 1.9; }
+.atlas-city-count { margin-top: 16px; }
+.atlas-city-note .text-button { margin-top: 12px; }
+.atlas-exhibit > .atlas-reading-note { margin-top: 24px; }
+.atlas-filmstrip { display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x proximity; padding: 18px 3px 20px; margin: 0 -3px; }
+.atlas-filmstrip figure { flex: 0 0 40%; min-width: 0; scroll-snap-align: start; }
+.atlas-filmstrip .photo-open { display: block; width: 100%; }
+.atlas-filmstrip img { display: block; width: 100%; height: 230px; object-fit: contain; background: var(--rose); }
+.atlas-filmstrip figcaption { margin-top: 14px; font-size: 14px; line-height: 1.7; }
+.atlas-empty { max-width: 42ch; font-size: 17px; line-height: 1.9; }
+.atlas-revisit { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr); gap: clamp(24px, 6vw, 88px); align-items: center; margin: 100px 0; }
+.atlas-revisit-photo { min-width: 0; }
+.atlas-revisit-photo .photo-open { display: block; width: 100%; }
+.atlas-revisit-photo img { display: block; width: 100%; height: 480px; object-fit: contain; background: var(--rose); }
+.atlas-revisit-photo figcaption { margin-top: 20px; }
+.atlas-revisit-copy h3 { font: 500 clamp(27px, 3vw, 38px) / 1.4 var(--serif); text-wrap: balance; }
+.atlas-revisit-copy > p { margin-top: 24px; font-size: 17px; line-height: 1.9; max-width: 25ch; }
+.atlas-revisit-copy .atlas-revisit-status { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.yearbook-controls { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 24px; margin: 24px 0 40px; }
+.yearbook-select-label { display: flex; align-items: center; gap: 20px; font-size: 16px; }
+.yearbook-select-label select { min-height: 48px; padding: 10px 20px; border: 1px solid var(--muted); border-radius: 0; background: var(--sheet); color: var(--ink); font: inherit; }
+.yearbook-volume { padding: clamp(24px, 6vw, 80px); background: var(--sheet); }
+.yearbook-cover { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 20px 40px; padding: 0 0 52px; }
+.yearbook-year { grid-column: 1 / -1; font: 400 clamp(84px, 14vw, 180px) / .95 var(--serif); color: var(--accent); letter-spacing: -.06em; }
+.yearbook-title { font: 500 clamp(24px, 3.3vw, 38px) / 1.4 var(--serif); }
+.yearbook-names { font-size: 16px; line-height: 1.8; }
+.yearbook-counts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 28px 50px; margin: 32px 0 0; }
+.yearbook-counts > div { display: flex; flex-direction: column-reverse; gap: 12px; }
+.yearbook-counts dt { font-size: 14px; line-height: 1.6; color: var(--muted); }
+.yearbook-counts dd { margin: 0; font: 400 42px / 1 var(--serif); font-variant-numeric: tabular-nums; }
+.yearbook-volume > section, .yearbook-colophon { margin-top: 72px; }
+.yearbook-volume section > h3, .yearbook-colophon h3 { font: 500 30px / 1.4 var(--serif); margin-bottom: 30px; text-wrap: balance; }
+.yearbook-dates ol { padding: 0; margin: 0; list-style: none; }
+.yearbook-dates li { display: grid; grid-template-columns: minmax(120px, .65fr) minmax(0, 2fr); gap: 24px; margin-top: 28px; }
+.yearbook-dates time { font-size: 15px; line-height: 1.9; color: var(--muted); }
+.yearbook-volume h4 { font: 500 23px / 1.6 var(--serif); margin: 0 0 12px; text-wrap: balance; }
+.yearbook-dates p, .yearbook-diaries article > p, .yearbook-letters article > p, .yearbook-colophon > p { font-size: 16px; line-height: 1.95; max-width: 48ch; white-space: pre-line; }
+.yearbook-photo-set { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 24px; }
+.yearbook-photo-set figure:nth-child(3n+1) { grid-column: 1 / -1; }
+.yearbook-photo-set .photo-open { display: block; width: 100%; }
+.yearbook-photo-set img { display: block; width: 100%; height: 330px; object-fit: contain; background: var(--rose); }
+.yearbook-photo-set figure:nth-child(3n+1) img { height: 460px; }
+.yearbook-photo-set figcaption { margin-top: 14px; }
+.yearbook-photo-set figcaption strong { font-size: 16px; font-weight: 500; line-height: 1.7; }
+.yearbook-photos > .atlas-reading-note { margin-top: 28px; }
+.yearbook-diaries article, .yearbook-letters article { margin-top: 36px; max-width: 50ch; }
+.yearbook-diaries article > .yearbook-diary-meta, .yearbook-letters article > .yearbook-diary-meta { font-size: 14px; color: var(--muted); margin-bottom: 18px; }
+.yearbook-diaries > .atlas-reading-note { margin-top: 28px; }
+.yearbook-letters article > p + p { margin-top: 20px; }
+.yearbook-colophon { padding: 36px; background: var(--rose); }
+.yearbook-colophon > .atlas-reading-note { font-size: 14px; margin-top: 16px; }
+@media (max-width: 850px) {
+  .atlas-layout { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .atlas-navigation { position: static; }
+  .atlas-city-list { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .atlas-city-choice { width: auto; min-width: 0; flex: 1 1 26%; padding: 16px 12px; }
+  .atlas-city-choice > span { font-size: 30px; }
+  .atlas-ledger { margin: 24px 0 8px; }
+  .atlas-revisit-photo img { height: 360px; }
+  .yearbook-cover { gap: 24px; }
+  .yearbook-photo-set img { height: 260px; }
+  .yearbook-photo-set figure:nth-child(3n+1) img { height: 360px; }
+}
+@media (max-width: 600px) {
+  .atlas-city-choice > span { font-size: 27px; }
+  .atlas-city-choice small { font-size: 13px; }
+  .atlas-city-photo img { height: 440px; max-height: 66svh; }
+  .atlas-filmstrip figure { flex-basis: 68%; }
+  .atlas-filmstrip img { height: 260px; }
+  .atlas-revisit { grid-template-columns: 1fr; gap: 32px; margin-block: 64px; }
+  .atlas-revisit-copy > p { max-width: none; }
+  .atlas-revisit-photo img { height: 400px; }
+  .yearbook-controls { align-items: start; flex-direction: column; }
+  .yearbook-select-label { width: 100%; justify-content: space-between; }
+  .yearbook-controls .love-button { width: 100%; }
+  .yearbook-volume { padding: 24px 20px; }
+  .yearbook-cover { grid-template-columns: 1fr; padding-bottom: 12px; }
+  .yearbook-year { font-size: 100px; }
+  .yearbook-title { font-size: 25px; }
+  .yearbook-counts { gap: 24px 28px; margin-top: 8px; }
+  .yearbook-counts dd { font-size: 36px; }
+  .yearbook-counts dt { font-size: 13px; }
+  .yearbook-volume > section, .yearbook-colophon { margin-top: 52px; }
+  .yearbook-volume section > h3, .yearbook-colophon h3 { font-size: 25px; margin-bottom: 24px; }
+  .yearbook-dates li { grid-template-columns: 1fr; gap: 8px; }
+  .yearbook-volume h4 { font-size: 22px; }
+  .yearbook-photo-set { grid-template-columns: 1fr; gap: 30px; }
+  .yearbook-photo-set img, .yearbook-photo-set figure:nth-child(3n+1) img { height: auto; max-height: 440px; }
+  .yearbook-colophon { padding: 24px 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atlas-city-choice { transition: none; }
+  .atlas-city-choice:active { transform: none; }
+  .atlas-filmstrip { scroll-behavior: auto; }
+}
+@media print {
+  @page { size: A4; margin: 16mm; }
+  body.printing-yearbook { --page: #fff; --sheet: #fff; --rose: #f5eff0; --ink: #30272a; --muted: #51494c; --accent: #752d40; color: var(--ink); background: white; }
+  .printing-yearbook .love-header, .printing-yearbook .love-footer, .printing-yearbook .love-skip, .printing-yearbook dialog, .printing-yearbook #love-gate,
+  .printing-yearbook .love-story > :not(.yearbook-panel), .printing-yearbook .yearbook-panel > .panel-heading, .printing-yearbook .yearbook-controls { display: none !important; }
+  .printing-yearbook #main-content, .printing-yearbook .love-story, .printing-yearbook .yearbook-panel, .printing-yearbook .yearbook-volume { display: block; width: 100%; max-width: none; margin: 0; padding: 0; background: white; }
+  .printing-yearbook .yearbook-volume .text-button { display: none; }
+  .printing-yearbook .yearbook-cover { padding: 12mm 0 8mm; }
+  .printing-yearbook .yearbook-year { font-size: 100pt; }
+  .printing-yearbook .yearbook-title { font-size: 24pt; }
+  .printing-yearbook .yearbook-volume > section { margin-top: 12mm; }
+  .printing-yearbook .yearbook-photo-set { grid-template-columns: 1fr 1fr; gap: 8mm; }
+  .printing-yearbook .yearbook-photo-set figure, .printing-yearbook .yearbook-dates li, .printing-yearbook .yearbook-colophon { break-inside: avoid; }
+  .printing-yearbook .yearbook-photo-set img, .printing-yearbook .yearbook-photo-set figure:nth-child(3n+1) img { height: 65mm; max-width: 100%; object-fit: contain; }
+  .printing-yearbook .yearbook-volume h3, .printing-yearbook .yearbook-volume h4 { break-after: avoid; }
+  .printing-yearbook .yearbook-colophon { margin-top: 12mm; padding: 6mm; }
+  .printing-yearbook .yearbook-volume p, .printing-yearbook .yearbook-volume figcaption { orphans: 3; widows: 3; }
+  .printing-yearbook .photo-open { border: 0; padding: 0; }
+  .printing-yearbook .photo-open img { transform: none !important; animation: none !important; }
+}

@@ -8,16 +8,16 @@ import '../../styles/love.css';
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow, noarchive" />
-    <meta name="description" content="一段需要密码才能打开的私人回忆。" />
+    <meta name="description" content="拾光纪，一本需要密码才能打开的私人时光画册。" />
     <meta name="theme-color" content="#8f3249" />
     <link rel="icon" href={withBase('/favicon.svg')} type="image/svg+xml" />
     <link rel="preload" href={withBase('/fonts/libre-franklin-latin-variable.woff2')} as="font" type="font/woff2" crossorigin />
-    <title>我们的小世界 · 恋爱纪念册</title>
+    <title>拾光纪 · 私人时光画册</title>
   </head>
   <body>
     <a class="love-skip" href="#main-content">跳至正文</a>
     <header class="love-header">
-      <a class="love-brand" href={withBase('/love/')}>写给我们</a>
+      <a class="love-brand" href={withBase('/love/')}>拾光纪</a>
       <nav aria-label="页面导航">
         <button type="button" id="lock-love" hidden>锁定页面</button>
         <a href={withBase('/')}>返回主页 <span aria-hidden="true">↗</span></a>
@@ -26,14 +26,14 @@ import '../../styles/love.css';
     <main id="main-content" data-vault-url={withBase('/love/vault.json')} data-growth-url={withBase('/love/growth/')}>
       <section class="love-gate" id="love-gate" aria-labelledby="gate-title">
         <div class="gate-copy">
-          <p class="gate-dedication" lang="en">Dear us,</p>
-          <h1 id="gate-title">把往后的日子，<br />写成我们。</h1>
+          <h1 id="gate-title">把日子，<br />珍藏成我们。</h1>
+          <p class="gate-dedication" lang="en">Our Lifetime Atlas</p>
           <p>从第一次心动，到每一次坚定地选择彼此。<br class="desktop-break" />这里收藏我们的照片、信件，和正在发生的以后。</p>
-          <span class="gate-closing">一封写给两个人的信，一本慢慢变厚的纪念册。</span>
+          <span class="gate-closing">一封写给两个人的信，<br />一本慢慢变厚的纪念册。</span>
         </div>
         <div class="gate-form-wrap">
           <form id="love-form" aria-describedby="password-message">
-            <h2>打开我们的纪念册</h2>
+            <h2>只为我们，翻开。</h2>
             <p>有些话，只想说给你听。<br />输入约定好的密码，回到我们的小世界。</p>
             <label for="love-password">访问密码</label>
             <div class="password-field">
@@ -42,14 +42,14 @@ import '../../styles/love.css';
             </div>
             <button class="love-button primary" id="unlock-love" type="submit">打开纪念册 <span aria-hidden="true">↗</span></button>
             <p class="password-message" id="password-message" role="status" aria-live="polite"></p>
-            <p class="gate-note">离开前，可以点击「锁定页面」收起回忆。</p>
+            <p class="gate-note">照片与文字在解锁后呈现。<br />离开前，可以点击「锁定页面」收起回忆。</p>
           </form>
           <noscript><p class="no-script">请启用 JavaScript，以便在本机解密并查看纪念册。</p></noscript>
         </div>
       </section>
       <article id="love-story" class="love-story" hidden></article>
     </main>
-    <footer class="love-footer"><span>喜欢有了回应，日子有了我们。</span><a href={withBase('/')}>回到主页 ↗</a></footer>
+    <footer class="love-footer"><span>拾光纪 · 喜欢有了回应，日子有了我们。</span><a href={withBase('/')}>回到主页 ↗</a></footer>
     <dialog id="photo-dialog" class="photo-dialog" aria-labelledby="photo-title">
       <div class="photo-dialog-toolbar"><p id="photo-position"></p><button type="button" id="close-photo" aria-label="关闭照片">关闭 ×</button></div>
       <img id="photo-large" alt="" />

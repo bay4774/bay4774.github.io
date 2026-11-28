@@ -63,7 +63,7 @@ export function createLoveEditor(options:LoveEditorOptions) {
   const anniversaryEditor=details('添加纪念日','记下一次约会、一个特别的日子，或每年都想一起庆祝的时刻。');
   const diaryPanel=element('section');
   const diaryHeading=element('header','panel-heading');diaryHeading.append(element('h2','','把今天写给以后'),element('p','','留下当天的心情、想记住的小事，和想说给彼此听的话。'));diaryPanel.append(diaryHeading);
-  const statusElement=element('div','editor-sync'), syncText=element('p','','正在连接我们的纪念册…');syncText.setAttribute('role','status');
+  const statusElement=element('div','editor-sync'), syncText=element('p','','正在连接我们的纪念册…');syncText.setAttribute('role','status');statusElement.setAttribute('data-ui','sync-status');
   const refresh=action('刷新共同记录',()=>{void start();},'text-button');statusElement.append(syncText,refresh);
   const active=()=>!stopped&&!controller.signal.aborted;
   const assertActive=()=>{if(!active())throw new DOMException('已锁定。','AbortError');};
@@ -215,13 +215,31 @@ export function createLoveEditor(options:LoveEditorOptions) {
   const diaryActions=element('div','editor-actions');diaryActions.append(diarySubmit,cancelEdit);
   diaryForm.append(field('日记标题',diaryTitle),field('日期',diaryDate),field('写下这篇日记的人（选填）',diaryAuthor),field('今天想记住的事',diaryBody),diaryActions,diaryMessage);diaryDetails.append(diaryForm);
   const diarySearch=input('search');diarySearch.placeholder='搜索日记标题或正文';diarySearch.setAttribute('aria-label','搜索恋爱日记');const diarySearchField=field('找一段回忆',diarySearch);
-  const diaryList=element('div','diary-list');diaryPanel.append(diaryDetails,diarySearchField,diaryList);
+  const diaryAuthors=element('div','diary-authors');diaryAuthors.setAttribute('role','group');diaryAuthors.setAttribute('aria-label','按作者查看日记');
+  const diaryList=element('div','diary-list');diaryPanel.append(diaryDetails,diarySearchField,diaryAuthors,diaryList);
+  let selectedDiaryAuthor:string|null=null,authorChoices:string[]=[];
+  const authorFilters=new Map<string|null,HTMLButtonElement>();
   let editing:LoveEntry|undefined,diaryId:string=crypto.randomUUID(),savingDiary=false;
   function resetDiary(){if(savingDiary)return;editing=undefined;diaryId=crypto.randomUUID();diaryForm.reset();diaryDate.value=shanghaiToday();diarySubmit.textContent='保存日记';cancelEdit.hidden=true;setMessage(diaryMessage,'');}
   function editDiary(entry:LoveEntry){if(entry.type!=='diary'||savingDiary)return;editing=entry;diaryId=entry.id;diaryTitle.value=entry.value.title;diaryDate.value=entry.value.date;diaryAuthor.value=entry.value.author;diaryBody.value=entry.value.body;diarySubmit.textContent='保存修改';cancelEdit.hidden=false;diaryDetails.open=true;setMessage(diaryMessage,'正在编辑这篇日记。保存后，两人的设备都会看到新内容。');diaryTitle.focus();}
   function renderDiaries() {
     const query=diarySearch.value.trim().normalize('NFKC').toLocaleLowerCase();
-    const diaries=[...records.values()].filter((entry):entry is LoveEntry&{type:'diary';value:DiaryValue}=>entry.type==='diary').filter(entry=>`${entry.value.title} ${entry.value.body} ${entry.value.author}`.normalize('NFKC').toLocaleLowerCase().includes(query)).sort((a,b)=>b.value.date.localeCompare(a.value.date)||b.createdAt.localeCompare(a.createdAt));
+    const allDiaries=[...records.values()].filter((entry):entry is LoveEntry&{type:'diary';value:DiaryValue}=>entry.type==='diary');
+    const authors=[...new Set(allDiaries.map(entry=>entry.value.author.trim()))].sort((a,b)=>!a?1:!b?-1:a.localeCompare(b,'zh-CN'));
+    if(selectedDiaryAuthor!==null&&!authors.includes(selectedDiaryAuthor))selectedDiaryAuthor=null;
+    diaryAuthors.hidden=allDiaries.length===0;
+    if(authors.length!==authorChoices.length||authors.some((author,index)=>author!==authorChoices[index])||!authorFilters.size){
+      const restoreFocus=diaryAuthors.contains(document.activeElement);
+      authorChoices=authors;authorFilters.clear();diaryAuthors.replaceChildren();
+      for(const author of [null,...authors]){
+        const label=author===null?'全部笔迹':author?`${author}的笔迹`:'未署名';
+        const filter=action(label,()=>{selectedDiaryAuthor=author;renderDiaries();},'filter-button');
+        authorFilters.set(author,filter);diaryAuthors.append(filter);
+      }
+      if(restoreFocus&&!diaryAuthors.hidden)authorFilters.get(selectedDiaryAuthor)?.focus({preventScroll:true});
+    }
+    authorFilters.forEach((filter,author)=>filter.setAttribute('aria-pressed',String(author===selectedDiaryAuthor)));
+    const diaries=allDiaries.filter(entry=>(selectedDiaryAuthor===null||entry.value.author.trim()===selectedDiaryAuthor)&&`${entry.value.title} ${entry.value.body} ${entry.value.author}`.normalize('NFKC').toLocaleLowerCase().includes(query)).sort((a,b)=>b.value.date.localeCompare(a.value.date)||b.createdAt.localeCompare(a.createdAt));
     diaryList.replaceChildren();
     if(!diaries.length){diaryList.append(element('p','diary-empty',query?'没有找到这段回忆，换一个词试试。':syncComplete?'日记的第一页，留给你们一起写。':syncHadFailure?'日记尚未完整读取，请点击“刷新共同记录”后再查看。':'正在读取你们的日记…'));return;}
     diaries.forEach(entry=>{const article=element('article','diary-entry'),meta=element('p','diary-meta',`${formatLoveDate(entry.value.date)}${entry.value.author?` · ${entry.value.author}`:''}`),body=element('div','diary-body');entry.value.body.split(/\n\s*\n/).forEach(paragraph=>body.append(element('p','',paragraph)));article.append(meta,element('h3','',entry.value.title),body,action('编辑这篇日记',()=>editDiary(entry),'text-button'));diaryList.append(article);});
@@ -247,7 +265,7 @@ export function createLoveEditor(options:LoveEditorOptions) {
   })();});
 
   function stop() {
-    if(stopped)return;stopped=true;controller.abort();secret='';token='';options.password='';options.config.token='';options.onChange=()=>{};editing=undefined;photoAttempt++;pendingPhotos=[];records.clear();mutations.clear();revokePreviews();
+    if(stopped)return;stopped=true;controller.abort();secret='';token='';options.password='';options.config.token='';options.onChange=()=>{};editing=undefined;selectedDiaryAuthor=null;authorChoices=[];authorFilters.clear();photoAttempt++;pendingPhotos=[];records.clear();mutations.clear();revokePreviews();
     for(const root of [photoEditor,anniversaryEditor,diaryPanel,statusElement]){root.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('input,textarea').forEach(node=>node.value='');root.replaceChildren();}
     options.signal.removeEventListener('abort',stop);
   }
