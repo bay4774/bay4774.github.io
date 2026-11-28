@@ -90,11 +90,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .password-field input { min-width: 0; width: 100%; border: 0; background: transparent; padding: 12px 16px; color: var(--ink); font-size: 20px; letter-spacing: .12em; outline: none; }
 .password-field button { border: 0; background: transparent; padding: 12px 16px; font-size: 15px; white-space: nowrap; }
 .password-field button:hover { background: var(--rose); }
-.love-button, .music-toggle { display: inline-flex; justify-content: center; align-items: center; gap: 18px; min-height: 50px; border: 0; padding: 14px 23px; background: var(--rose); color: var(--accent-dark); font-size: 16px; line-height: 1.5; transition: transform 180ms ease, background-color 180ms ease; }
+.love-button { display: inline-flex; justify-content: center; align-items: center; gap: 18px; min-height: 50px; border: 0; padding: 14px 23px; background: var(--rose); color: var(--accent-dark); font-size: 16px; line-height: 1.5; transition: transform 180ms ease, background-color 180ms ease; }
 .love-button:hover { background: var(--rose-deep); }
-.love-button:active, .music-toggle:active { transform: translateY(2px); }
-.primary, .music-toggle { background: var(--accent); color: #fff; }
-.primary:hover, .music-toggle:hover { background: var(--accent-dark); }
+.love-button:active { transform: translateY(2px); }
+.primary { background: var(--accent); color: #fff; }
+.primary:hover { background: var(--accent-dark); }
 #unlock-love { width: 100%; margin-top: 18px; justify-content: space-between; }
 .password-message { min-height: 44px; margin-top: 16px; font-size: 15px; line-height: 1.6; color: var(--accent); }
 .gate-note { color: var(--muted); font-size: 14px; line-height: 1.8; }
@@ -127,7 +127,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .cover-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .cover-actions .love-button:not(.primary) { background: var(--sheet); }
 .cover-photo { min-width: 0; padding: 14px 14px 0; background: var(--sheet); }
-.photo-open, .cover-photo button, .scene figure button, .record-art button { display: block; width: 100%; padding: 0; border: 0; background: transparent; overflow: hidden; }
+.photo-open, .cover-photo button, .scene figure button { display: block; width: 100%; padding: 0; border: 0; background: transparent; overflow: hidden; }
 .cover-photo img { display: block; width: 100%; height: clamp(380px, 41vw, 560px); object-fit: cover; object-position: 85% center; transition: transform 700ms ease; }
 .cover-photo button:hover img { transform: scale(1.025); }
 .cover-photo figcaption { padding: 17px 8px 20px; font-family: var(--serif); font-size: 17px; line-height: 1.7; text-align: center; }
@@ -251,22 +251,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .letter-body p { font-family: var(--serif); font-size: 20px; line-height: 2.1; margin-bottom: 22px; }
 .letter-signature, .letter-body .letter-signature { margin-top: 38px; margin-bottom: 0; text-align: right; color: var(--accent); font-family: var(--serif); font-size: 23px; line-height: 1.8; }
 
-/* The song keeps real artwork and native, accessible audio controls. */
-.music-layout { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 70px; padding: 38px; background: var(--rose); }
-.record-art { min-width: 0; padding: 12px; background: var(--sheet); }
-.record-art img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; transition: transform 700ms ease; }
-.record-art button:hover img { transform: scale(1.025); }
-.record-art figcaption { padding: 16px 8px 5px; font-family: var(--serif); text-align: center; font-size: 16px; line-height: 1.7; }
-.music-details { min-width: 0; padding: 12px 16px 12px 0; }
-.music-details h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(38px, 4.3vw, 62px); line-height: 1.25; letter-spacing: -.035em; }
-.music-description { margin-top: 24px; font-size: 18px; line-height: 1.95; }
-.music-toggle { margin-top: 28px; min-width: 150px; }
-.music-status { min-height: 26px; margin-top: 16px; color: var(--muted); font-size: 15px; line-height: 1.7; }
-.music-player { display: block; width: 100%; max-width: 480px; height: 48px; margin-top: 18px; accent-color: var(--accent); }
-.lyrics-panel { padding: 46px 34px 24px; max-width: 740px; margin: 0 auto; }
-.lyrics-panel h3 { font-family: var(--serif); font-size: 28px; line-height: 1.5; font-weight: 500; margin-bottom: 28px; }
-.lyric-line { font-family: var(--serif); font-size: 19px; line-height: 2.2; }
-.lyric-break { min-height: 24px; }
 .journal-end { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 56px; padding: 30px 0 12px; }
 .journal-end p { font-family: var(--serif); font-size: 20px; line-height: 1.8; color: var(--muted); }
 
@@ -302,8 +286,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .album-grid { columns: 3; }
   .letter-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 24px; }
   .letter-sheet { padding: 38px; }
-  .music-layout { gap: 42px; padding: 30px; }
-  .music-description { font-size: 17px; }
 }
 @media (max-width: 850px) {
   .love-header, .love-footer { padding-inline: 24px; }
@@ -358,9 +340,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .letter-menu { grid-template-columns: 1fr 1fr; gap: 12px; }
   .letter-choice { min-height: 94px; padding: 20px; }
   .letter-sheet { padding: 44px; }
-  .music-layout { gap: 30px; padding: 26px; }
-  .music-details { padding: 0; }
-  .music-details h2 { font-size: 38px; }
 }
 @media (max-width: 600px) {
   html { scroll-padding-top: 16px; }
@@ -480,14 +459,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .letter-body { margin-top: 27px; }
   .letter-body p { font-size: 18px; line-height: 2; margin-bottom: 21px; }
   .letter-signature, .letter-body .letter-signature { font-size: 22px; margin-top: 29px; }
-  .music-layout { grid-template-columns: 1fr; padding: 24px; gap: 28px; }
-  .record-art { padding: 10px; }
-  .music-details h2 { font-size: 43px; }
-  .music-description { margin-top: 20px; font-size: 17px; }
-  .music-toggle { margin-top: 24px; }
-  .lyrics-panel { padding: 36px 20px 12px; }
-  .lyrics-panel h3 { font-size: 25px; margin-bottom: 23px; }
-  .lyric-line { font-size: 17px; }
   .journal-end { flex-direction: column; align-items: flex-start; margin-top: 36px; padding-top: 20px; gap: 20px; }
   .journal-end p { font-size: 18px; }
   .photo-dialog { padding: 14px; width: calc(100% - 26px); max-height: 94svh; }

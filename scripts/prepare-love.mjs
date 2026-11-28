@@ -19,7 +19,6 @@ import { encryptLovePayload } from '../src/lib/love-crypto.mjs';
  * @property {LoveNote[]} chapters
  * @property {LoveLetter} letter
  * @property {LoveSourcePhoto[]} photos
- * @property {{ source: string, title: string, lyrics?: string[] }} music
  * @property {string} [relationshipDate]
  * @property {number} [heroPhotoIndex]
  * @property {number[]} [storyPhotoIndexes]
@@ -144,10 +143,6 @@ export function validateLoveContent(content) {
       }
       return item;
     }),
-    music: {
-      source: text(content.music?.source, 'music.source'),
-      title: text(content.music?.title, 'music.title'),
-    },
   };
   if (content.relationshipDate !== undefined) {
     result.relationshipDate = calendarDate(content.relationshipDate, 'relationshipDate');
@@ -169,13 +164,6 @@ export function validateLoveContent(content) {
       throw new Error('storyPhotoIndexes 必须为每个故事章节指定相册中已有照片的有效索引。');
     }
     result.storyPhotoIndexes = [...content.storyPhotoIndexes];
-  }
-  if (content.music.lyrics !== undefined) {
-    if (!Array.isArray(content.music.lyrics) || !content.music.lyrics.every(line => typeof line === 'string')) {
-      throw new Error('music.lyrics 必须是字符串数组。');
-    }
-    // Empty strings preserve stanza breaks from the original lyrics.
-    result.music.lyrics = [...content.music.lyrics];
   }
   if (content.loveNotes !== undefined) {
     if (!Array.isArray(content.loveNotes) || !content.loveNotes.length) throw new Error('loveNotes 不能为空。');
@@ -237,14 +225,7 @@ export async function buildLovePayload(content, sourceDirectory, importsDirector
       mime: 'image/webp', data: data.toString('base64'), width: info.width, height: info.height,
     });
   }
-  const musicFile = await resolveSourceFile(sourceDirectory, normalized.music.source);
-  if (path.extname(musicFile).toLowerCase() !== '.mp3') {
-    throw new Error('音乐素材必须是 MP3 文件。');
-  }
-  const { source: _musicSource, ...music } = normalized.music;
-  const payload = { ...normalized, photos, music };
-  const song = { mime: 'audio/mpeg', data: (await readFile(musicFile)).toString('base64') };
-  return { payload, song };
+  return { payload: { ...normalized, photos } };
 }
 
 export async function readLovePassword(passwordFile = path.join(projectRoot, '.private/love/password.txt')) {
@@ -275,11 +256,10 @@ export async function prepareLove({
 } = {}) {
   const secret = password ?? await readLovePassword();
   const content = JSON.parse(await readFile(contentFile, 'utf8'));
-  const { payload, song } = await buildLovePayload(content, sourceDirectory, importsDirectory);
-  // Finish both encryptions before replacing any published payload.
+  const { payload } = await buildLovePayload(content, sourceDirectory, importsDirectory);
+  // Finish encryption before replacing the published payload.
   const files = [
     ['vault.json', JSON.stringify(await encryptLovePayload(payload, secret))],
-    ['song.json', JSON.stringify(await encryptLovePayload(song, secret))],
   ];
   await mkdir(outputDirectory, { recursive: true });
   const temporary = files.map(([name]) => path.join(outputDirectory, `.${name}.${process.pid}.tmp`));
@@ -290,6 +270,8 @@ export async function prepareLove({
     for (let index = 0; index < files.length; index++) {
       await rename(temporary[index], path.join(outputDirectory, files[index][0]));
     }
+    // Remove the retired soundtrack only after the new album is safely written.
+    await rm(path.join(outputDirectory, 'song.json'), { force: true });
   } finally {
     for (const filename of temporary) await rm(filename, { force: true });
   }
@@ -303,7 +285,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       throw new Error('用法：node scripts/prepare-love.mjs [--source-dir ../Love]');
     }
     const result = await prepareLove(args.length ? { sourceDirectory: path.resolve(args[1]) } : {});
-    console.log(`已加密 ${result.photoCount} 张照片、故事和音乐。`);
+    console.log(`已加密 ${result.photoCount} 张照片和故事。`);
     for (const file of result.files) console.log(`public/love/${file.name}：${(file.bytes / 1024 / 1024).toFixed(2)} MiB`);
   } catch (error) {
     // Do not echo the JSON parser's input excerpt, which may include private text.

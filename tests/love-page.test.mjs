@@ -25,11 +25,23 @@ test('the home links to a locked love page with no pre-rendered private media', 
   assert.match(passwordInput, /type="password"/);
   assert.doesNotMatch(passwordInput, /\bvalue\s*=/, 'Never prefill a password in generated HTML');
   assert.ok(page.includes(`data-vault-url="${base}/love/vault.json"`));
-  assert.ok(page.includes(`data-song-url="${base}/love/song.json"`));
+  assert.doesNotMatch(page, /data-song-url|song\.json/);
   assert.doesNotMatch(page, /<(?:audio|video)\b|data:(?:image|audio)\//i);
   assert.doesNotMatch(page, /<img\b[^>]*\bsrc\s*=/i,
     'The locked page must not expose original or unencrypted photographs');
   assert.doesNotMatch(page, /\.private[\\/]|password\.txt|LOVE_PASSWORD/);
+});
+
+test('published album scripts no longer expose the removed song controls', async () => {
+  const page = await builtFile('love/index.html');
+  const sources = [...page.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(match => match[1]);
+  assert.ok(sources.length, 'The album must load its client script');
+  for (const source of sources) {
+    const pathname = new URL(source, 'https://test.invalid').pathname;
+    const relative = base && pathname.startsWith(`${base}/`) ? pathname.slice(base.length + 1) : pathname.replace(/^\//, '');
+    const script = await builtFile(relative);
+    assert.doesNotMatch(script, /我们的歌|播放我们的歌|song\.json|songUrl|global-music|music-player|lyrics-panel/);
+  }
 });
 
 test('published love resources contain only fixed authenticated encryption envelopes', async () => {
@@ -37,7 +49,7 @@ test('published love resources contain only fixed authenticated encryption envel
   assert.equal(rootEntries.some(name => name.toLowerCase() === 'her image'), false,
     'Do not publish the original growth photograph upload directory');
   const entries = await readdir(path.join(root, 'love'), { withFileTypes: true });
-  assert.deepEqual(entries.map(entry => entry.name).sort(), ['growth', 'index.html', 'song.json', 'vault.json'],
+  assert.deepEqual(entries.map(entry => entry.name).sort(), ['growth', 'index.html', 'vault.json'],
     'Do not publish source photos, music, passwords, or plaintext manifests alongside the gate');
   assert.ok(entries.find(entry => entry.name === 'growth')?.isDirectory());
   const growthEntries = await readdir(path.join(root, 'love/growth'), { withFileTypes: true });
@@ -45,7 +57,7 @@ test('published love resources contain only fixed authenticated encryption envel
     'The growth page may publish its gate and encrypted vault only');
   assert.ok(growthEntries.every(entry => entry.isFile()), 'Growth resources must be regular files');
   const expectedKeys = ['cipher', 'ciphertext', 'iterations', 'iv', 'kdf', 'salt', 'version'].sort();
-  for (const filename of ['vault.json', 'song.json', 'growth/vault.json']) {
+  for (const filename of ['vault.json', 'growth/vault.json']) {
     const envelope = JSON.parse(await builtFile(`love/${filename}`));
     assert.deepEqual(Object.keys(envelope).sort(), expectedKeys, 'Envelope must not contain plaintext fields');
     assert.equal(envelope.version, 1);

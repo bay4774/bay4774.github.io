@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { buildLovePayload, calendarDate, resolvePhotoSource, validateLoveContent } from '../scripts/prepare-love.mjs';
+import { buildLovePayload, calendarDate, prepareLove, resolvePhotoSource, validateLoveContent } from '../scripts/prepare-love.mjs';
+import { decryptLovePayload } from '../src/lib/love-crypto.mjs';
 
 /**
  * Mutable pre-validation fixture: selected fields deliberately accept invalid
@@ -18,7 +19,7 @@ import { buildLovePayload, calendarDate, resolvePhotoSource, validateLoveContent
  * @property {{ title: string, text: string }[]} chapters
  * @property {{ title: string, paragraphs: string[], signature: string, source?: string }} letter
  * @property {{ source: string, title: string, caption: string, category?: string, location?: unknown, trip?: unknown, dateLabel?: unknown, privateNote?: string }[]} photos
- * @property {{ source: string, title: string, lyrics?: (string | number)[], copyright?: string }} music
+ * @property {{ source: string, title: string, lyrics?: (string | number)[], copyright?: string }} [music]
  * @property {string} [relationshipDate]
  * @property {number | string} [heroPhotoIndex]
  * @property {(number | string)[] | string} [storyPhotoIndexes]
@@ -38,7 +39,6 @@ function originalContent() {
     chapters: [{ title: 'Beginning', text: 'A sample chapter.' }],
     letter: { title: 'A letter', paragraphs: ['A sample paragraph.'], signature: 'Example A' },
     photos: [{ source: 'Picture/example.jpg', title: 'A photo', caption: 'A sample caption.' }],
-    music: { source: 'LYX/example.mp3', title: 'A song' },
   };
 }
 
@@ -50,7 +50,7 @@ test('original version 1 content remains valid without expanded fields', () => {
   }
   assert.equal(Object.hasOwn(result.photos[0], 'category'), false);
   for (const field of ['location', 'trip', 'dateLabel']) assert.equal(Object.hasOwn(result.photos[0], field), false);
-  assert.equal(Object.hasOwn(result.music, 'lyrics'), false);
+  assert.equal(Object.hasOwn(result, 'music'), false);
 });
 
 test('travel labels preserve only bounded single-line text without inventing exact dates', () => {
@@ -171,9 +171,8 @@ test('imported image packing preserves the story choice without exposing source 
   const content = originalContent();
   content.photos = [{ source: 'imports/shared.svg', title: 'Together', caption: 'A shared memory.', category: 'couple', location: 'Example City', trip: 'A journey', dateLabel: '2020.11.11—11.14' }];
   content.storyPhotoIndexes = [0];
-  content.music.source = 'song.mp3';
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="red"/></svg>';
-  await Promise.all([writeFile(path.join(imports, 'shared.svg'), svg), writeFile(path.join(source, 'song.mp3'), 'test audio')]);
+  await writeFile(path.join(imports, 'shared.svg'), svg);
   const { payload } = await buildLovePayload(content, source, imports);
   assert.deepEqual(payload.storyPhotoIndexes, [0]);
   assert.equal(payload.photos[0].category, 'couple');
@@ -183,23 +182,22 @@ test('imported image packing preserves the story choice without exposing source 
   assert.equal(payload.photos[0].mime, 'image/webp');
   assert.equal(payload.photos[0].width, 1);
   assert.equal(Object.hasOwn(payload.photos[0], 'source'), false);
-  assert.equal(Object.hasOwn(payload.music, 'source'), false);
+  assert.equal(Object.hasOwn(payload, 'music'), false);
 });
 
-test('expanded letters preserve omitted dates, original lyrics and only allowed fields', () => {
+test('expanded letters preserve omitted dates and retired music is excluded', () => {
   const content = originalContent();
   content.password = 'must-not-copy';
   content.birthday = 'unknown';
   content.letter.source = 'private-path';
-  content.music.lyrics = ['First stanza', '', 'Second stanza'];
-  content.music.copyright = 'unverified';
+  content.music = { source: 'missing-song.mp3', title: 'Retired song', lyrics: ['First stanza', '', 'Second stanza'], copyright: 'unverified' };
   content.loveNotes = [{ title: 'Care', text: 'A promise.', privateNote: 'must-not-copy' }];
   content.letters = [
     { id: 'before-us', title: 'Before', context: 'Before the relationship', paragraphs: ['A letter.'], signature: 'Example A', secret: 'must-not-copy' },
     { id: 'our-beginning', title: 'After', context: 'After the relationship', date: '2020-03-01', paragraphs: ['Another letter.'], signature: 'Example A' },
   ];
   const result = validateLoveContent(content);
-  assert.deepEqual(result.music.lyrics, ['First stanza', '', 'Second stanza']);
+  assert.equal(Object.hasOwn(result, 'music'), false);
   assert.ok(result.letters, 'Expanded input must retain its validated letters');
   assert.equal(Object.hasOwn(result.letters[0], 'date'), false);
   assert.equal(result.letters[1].date, '2020-03-01');
@@ -210,8 +208,25 @@ test('expanded letters preserve omitted dates, original lyrics and only allowed 
   content.letters[1].date = '2020-04-31';
   assert.throws(() => validateLoveContent(content), /date/);
   content.letters[1].date = '2020-03-01';
-  content.music.lyrics = ['A line', 42];
-  assert.throws(() => validateLoveContent(content), /lyrics/);
+});
+
+test('preparing an album removes the retired song without requiring its source', async t => {
+  const { source, imports } = await sourceFixture(t);
+  const content = originalContent();
+  content.photos[0].source = 'imports/photo.svg';
+  content.music = { source: 'missing.mp3', title: 'Retired', lyrics: ['Retired lyric'] };
+  await writeFile(path.join(imports, 'photo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="red"/></svg>');
+  const contentFile = path.join(source, 'content.json');
+  await writeFile(contentFile, JSON.stringify(content));
+  const outputDirectory = path.join(source, 'published');
+  await mkdir(outputDirectory);
+  await writeFile(path.join(outputDirectory, 'song.json'), 'retired ciphertext');
+  const result = await prepareLove({ sourceDirectory: source, importsDirectory: imports, contentFile, outputDirectory, password: 'fixture-album-key' });
+  assert.deepEqual(await readdir(outputDirectory), ['vault.json']);
+  assert.deepEqual(result.files.map(file => file.name), ['vault.json']);
+  const payload = await decryptLovePayload(JSON.parse(await readFile(path.join(outputDirectory, 'vault.json'), 'utf8')), 'fixture-album-key');
+  assert.equal(payload.photos.length, 1);
+  assert.equal(Object.hasOwn(payload, 'music'), false);
 });
 
 test('cloud configuration only retains a validated HTTPS origin and random-token format', () => {

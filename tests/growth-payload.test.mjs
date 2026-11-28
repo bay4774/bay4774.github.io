@@ -4,11 +4,22 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } f
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { buildGrowthPayload, prepareGrowth, validateGrowthContent } from '../scripts/prepare-growth.mjs';
+import { buildGrowthPayload, prepareGrowth, readGrowthPassword, validateGrowthContent } from '../scripts/prepare-growth.mjs';
 import { decryptLovePayload } from '../src/lib/love-crypto.mjs';
 
 const require = createRequire(import.meta.url);
 const sharp = createRequire(require.resolve('astro/package.json'))('sharp');
+
+function isolatePasswordEnvironment(t) {
+  const original = new Map(['GROWTH_PASSWORD', 'LOVE_PASSWORD'].map(name => [name, process.env[name]]));
+  for (const name of original.keys()) delete process.env[name];
+  t.after(() => {
+    for (const [name, value] of original) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+}
 
 function exampleContent() {
   return {
@@ -163,4 +174,43 @@ test('growth preparation writes only an authenticated vault that unlocks with th
   await assert.rejects(prepareGrowth({ sourceDirectory: source, contentFile, outputDirectory: output, password }));
   assert.equal(await readFile(path.join(output, 'vault.json'), 'utf8'), raw, 'An invalid update must preserve the existing published vault');
   assert.deepEqual(await readdir(output), ['vault.json']);
+});
+
+test('growth password file is independent, strips only editor markers and rejects invalid lines', async t => {
+  isolatePasswordEnvironment(t);
+  const { source } = await fixture(t);
+  const passwordFile = path.join(source, 'growth-password.txt');
+  process.env.LOVE_PASSWORD = 'synthetic-main-album-password';
+  await assert.rejects(readGrowthPassword(passwordFile), /GROWTH_PASSWORD/,
+    'Missing growth credentials must not fall back to the main album password');
+  for (const suffix of ['', '\n', '\r\n']) {
+    await writeFile(passwordFile, `\uFEFF  synthetic-growth-file-password  ${suffix}`);
+    assert.equal(await readGrowthPassword(passwordFile), '  synthetic-growth-file-password  ');
+  }
+  for (const invalid of ['', '\uFEFF', '\n', '\r\n', 'first\nsecond', 'first\rsecond', 'first\n\n']) {
+    await writeFile(passwordFile, invalid);
+    await assert.rejects(readGrowthPassword(passwordFile), /一行非空/);
+  }
+});
+
+test('only the growth environment credential overrides its file and default preparation uses it', async t => {
+  isolatePasswordEnvironment(t);
+  const { source, output } = await fixture(t);
+  const passwordFile = path.join(source, 'growth-password.txt');
+  await writeFile(passwordFile, 'synthetic-file-password');
+  process.env.LOVE_PASSWORD = 'synthetic-main-album-password';
+  process.env.GROWTH_PASSWORD = 'synthetic-growth-environment-password';
+  assert.equal(await readGrowthPassword(passwordFile), process.env.GROWTH_PASSWORD);
+  const contentFile = path.join(source, 'content.json');
+  await writeFile(contentFile, JSON.stringify(exampleContent()));
+  await prepareGrowth({ sourceDirectory: source, contentFile, outputDirectory: output });
+  const envelope = JSON.parse(await readFile(path.join(output, 'vault.json'), 'utf8'));
+  assert.equal((await decryptLovePayload(envelope, process.env.GROWTH_PASSWORD)).kind, 'growth');
+  await assert.rejects(decryptLovePayload(envelope, process.env.LOVE_PASSWORD));
+  await assert.rejects(decryptLovePayload(envelope, 'synthetic-file-password'));
+  for (const invalid of ['', 'first\nsecond', 'first\rsecond', 'first\n']) {
+    process.env.GROWTH_PASSWORD = invalid;
+    await assert.rejects(readGrowthPassword(passwordFile), /一行非空/,
+      'An invalid growth environment credential must not silently fall back to the file');
+  }
 });

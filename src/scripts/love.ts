@@ -6,8 +6,8 @@ import '../styles/love-editor.css';
 
 interface Photo { title: string; caption: string; mime: string; data: string; width: number; height: number; category?: 'travel' | 'daily' | 'couple'; date?: string; location?: string; trip?: string; dateLabel?: string; }
 interface Letter { id: string; title: string; context: string; date?: string; paragraphs: string[]; signature: string; }
-interface Story { version: number; boyName: string; girlName: string; nickname: string; meetDate: string; relationshipDate: string; intro: string; heroPhotoIndex?: number; storyPhotoIndexes?: number[]; cloud?: {apiUrl:string;token:string}; chapters: {title: string; text: string}[]; letter: {title: string; paragraphs: string[]; signature: string}; letters?: Letter[]; loveNotes?: {title: string; text: string}[]; photos: Photo[]; music?: {title: string; lyrics?: string[]}; }
-type PanelId = 'today' | 'story' | 'album' | 'diary' | 'dates' | 'letters' | 'music';
+interface Story { version: number; boyName: string; girlName: string; nickname: string; meetDate: string; relationshipDate: string; intro: string; heroPhotoIndex?: number; storyPhotoIndexes?: number[]; cloud?: {apiUrl:string;token:string}; chapters: {title: string; text: string}[]; letter: {title: string; paragraphs: string[]; signature: string}; letters?: Letter[]; loveNotes?: {title: string; text: string}[]; photos: Photo[]; }
+type PanelId = 'today' | 'story' | 'album' | 'diary' | 'dates' | 'letters';
 const main = document.querySelector<HTMLElement>('#main-content')!;
 const gate = document.querySelector<HTMLElement>('#love-gate')!;
 const storyRoot = document.querySelector<HTMLElement>('#love-story')!;
@@ -23,15 +23,11 @@ let password = '';
 let story: Story | null = null;
 let urls: string[] = [], photoUrls: string[] = [], viewerIndexes: number[] = [];
 let currentPhoto = 0;
-let audio: HTMLAudioElement | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
 let observer: IntersectionObserver | null = null;
 let generation = 0;
 let request: AbortController | null = null;
 let dateRefreshers: (() => void)[] = [];
-let musicButtons: HTMLButtonElement[] = [];
-let musicLoading = false;
-let musicStatus: HTMLElement | null = null;
 let selectPanel: (id: PanelId, focus?: boolean) => void = () => {};
 let editor: ReturnType<typeof createLoveEditor> | null = null;
 let cloudEntries: LoveEntry[] = [];
@@ -96,36 +92,6 @@ function figure(index: number, indexes?: () => number[]) {
 async function fetchEnvelope(url: string, signal?: AbortSignal) {
   const response = await fetch(url, {cache: 'no-store', signal});
   if (!response.ok) throw new Error('RESOURCE_UNAVAILABLE'); return response.json();
-}
-function updateMusicButtons() {
-  for (const node of musicButtons) {
-    const playing = !!audio && !audio.paused;
-    node.textContent = musicLoading ? '正在打开音乐…' : playing ? '暂停音乐' : '播放我们的歌';
-    node.disabled = musicLoading; node.setAttribute('aria-pressed', String(playing));
-  }
-}
-async function toggleMusic() {
-  if (!story?.music || musicLoading) return;
-  const session = generation;
-  if (audio && !audio.paused) { audio.pause(); return; }
-  musicLoading = true; updateMusicButtons();
-  if (musicStatus) musicStatus.textContent = '第一次播放需要读取歌曲，请稍候。';
-  try {
-    if (!audio?.getAttribute('src')) {
-      const envelope = await fetchEnvelope(main.dataset.songUrl!, request?.signal);
-      if (session !== generation) return;
-      const media = await decryptLovePayload(envelope, password) as {mime: string; data: string};
-      if (session !== generation || !audio) return;
-      audio.src = blobUrl(media.data, media.mime); audio.hidden = false;
-    }
-    await audio!.play();
-    if (session === generation && musicStatus) musicStatus.textContent = '切换栏目时，音乐会继续陪着你。';
-  } catch {
-    if (session === generation && musicStatus) musicStatus.textContent = '音乐暂时无法播放，请再试一次。';
-  } finally { if (session === generation) { musicLoading = false; updateMusicButtons(); } }
-}
-function musicButton(className = 'love-button') {
-  const node = button('播放我们的歌', () => { void toggleMusic(); }, className); node.setAttribute('aria-pressed', 'false'); musicButtons.push(node); return node;
 }
 function overview(data: Story) {
   const panel = e('section');
@@ -293,19 +259,6 @@ function lettersPanel(data: Story) {
   });
   layout.append(menu, sheet); panel.append(layout); choose(letters.length - 1); return panel;
 }
-function musicPanel(data: Story) {
-  const panel = e('section'); panel.append(heading('有一首歌，想陪你听', '曾经想用旋律说出的心意，现在可以在我们的每一天里继续播放。'));
-  if (!data.music) { panel.append(e('p', '', '还没有收录歌曲。')); return panel; }
-  const layout = e('div', 'music-layout'), art = e('figure', 'record-art'); art.append(imageButton(data.heroPhotoIndex ?? 0, true), e('figcaption', '', `《${data.music.title}》`));
-  const details = e('div', 'music-details'); details.append(e('h2', '', `《${data.music.title}》`), e('p', 'music-description', '点下播放，让这首歌成为翻阅回忆时的背景。可以暂停，也可以从喜欢的那一句重新听。'), musicButton('love-button primary music-toggle'));
-  musicStatus = e('p', 'music-status'); musicStatus.setAttribute('role','status');
-  audio = e('audio', 'music-player'); audio.controls = true; audio.loop = true; audio.preload = 'none'; audio.hidden = true; audio.setAttribute('aria-label',`播放${data.music.title}`);
-  audio.addEventListener('play', updateMusicButtons); audio.addEventListener('pause', updateMusicButtons);
-  audio.addEventListener('error', () => { if (musicStatus && audio?.getAttribute('src')) musicStatus.textContent = '音乐读取失败，请点击播放重试。'; });
-  details.append(musicStatus, audio); layout.append(art, details); panel.append(layout);
-  if (data.music.lyrics?.length) { const lyrics = e('div', 'lyrics-panel'); lyrics.append(e('h3', '', '把歌里的话，再读一遍')); data.music.lyrics.forEach(line => lyrics.append(e('p', line ? 'lyric-line' : 'lyric-break', line || '\u00a0'))); panel.append(lyrics); }
-  return panel;
-}
 function animatePanel(panel: HTMLElement) {
   observer?.disconnect(); observer = null;
   if (reduceMotion.matches || !('IntersectionObserver' in window)) return;
@@ -313,7 +266,7 @@ function animatePanel(panel: HTMLElement) {
     if (!entry.isIntersecting) return;
     entry.target.animate([{opacity:.35,transform:'translateY(16px)'},{opacity:1,transform:'translateY(0)'}], {duration:560,easing:'cubic-bezier(.2,.65,.3,1)'}); observer?.unobserve(entry.target);
   }), {threshold:.06});
-  panel.querySelectorAll('.cover-words>*,.cover-photo,.relationship-facts>div,.today-grid>article,.section-heading,.memory-photo,.promise-list>div,.timeline-copy,.scene,.anniversary-row,.letter-sheet,.music-details,.lyrics-panel').forEach(node=>observer!.observe(node));
+  panel.querySelectorAll('.cover-words>*,.cover-photo,.relationship-facts>div,.today-grid>article,.section-heading,.memory-photo,.promise-list>div,.timeline-copy,.scene,.anniversary-row,.letter-sheet').forEach(node=>observer!.observe(node));
 }
 function renderStory(data: Story) {
   storyRoot.replaceChildren(); photoUrls = data.photos.map(photo=>blobUrl(photo.data,photo.mime)); data.photos.forEach(photo=>{photo.data='';});
@@ -341,12 +294,12 @@ function renderStory(data: Story) {
       refreshViews();
     }});
   }
-  const masthead = e('header','journal-masthead'), identity = e('div'); identity.append(e('h1','','我们的小世界'),e('p','names',`${data.boyName} 与 ${data.girlName} · 一起把日子过成故事`)); masthead.append(identity); if(data.music) masthead.append(musicButton('text-button global-music'));
+  const masthead = e('header','journal-masthead'), identity = e('div'); identity.append(e('h1','','我们的小世界'),e('p','names',`${data.boyName} 与 ${data.girlName} · 一起把日子过成故事`)); masthead.append(identity);
   const nav = e('nav','journal-nav'); nav.setAttribute('role','tablist'); nav.setAttribute('aria-label','纪念册栏目');
   const sections: {id:PanelId;label:string;node:HTMLElement}[] = [
     {id:'today',label:'我们的今天',node:overview(data)}, {id:'story',label:'故事时间线',node:storyPanel(data)}, {id:'album',label:'回忆相册',node:albumPanel(data)},
     {id:'diary',label:'恋爱日记',node:editor?.diaryPanel ?? heading('把日子，慢慢写下来', '云端记录功能尚未配置。已有回忆仍可正常查看。')},
-    {id:'dates',label:'纪念日',node:datesPanel(data)}, {id:'letters',label:'写给你的信',node:lettersPanel(data)}, {id:'music',label:'我们的歌',node:musicPanel(data)},
+    {id:'dates',label:'纪念日',node:datesPanel(data)}, {id:'letters',label:'写给你的信',node:lettersPanel(data)},
   ];
   const tabs: HTMLButtonElement[] = [];
   selectPanel = (id, focus=false) => {
@@ -364,7 +317,7 @@ function renderStory(data: Story) {
     });tabs.push(tab);nav.append(tab);
   });
   refreshViews = () => {
-    // Preserve the editor nodes, music player, active tab and viewport while
+    // Preserve the editor nodes, active tab and viewport while
     // refreshing only views that depend on newly synchronized records.
     const top = window.scrollY, focused = document.activeElement as HTMLElement | null;
     dateRefreshers = [];
@@ -394,7 +347,7 @@ function renderStory(data: Story) {
 function lock(focus=true) {
   generation++;request?.abort();request=null;observer?.disconnect();observer=null;if(timer)clearInterval(timer);timer=undefined;dateRefreshers=[];
   editor?.stop(); editor=null; cloudEntries=[]; albumView={category:'all',query:'',trip:''}; calendarView=null;
-  if(audio){audio.pause();audio.removeAttribute('src');audio.load();audio=null;}musicButtons=[];musicStatus=null;musicLoading=false;selectPanel=()=>{};
+  selectPanel=()=>{};
   dialog.close();largePhoto.removeAttribute('src');largePhoto.alt='';for(const id of ['photo-title','photo-caption','photo-position'])document.getElementById(id)!.textContent='';
   storyRoot.replaceChildren();storyRoot.hidden=true;urls.forEach(url=>URL.revokeObjectURL(url));urls=[];photoUrls=[];viewerIndexes=[];
   story=null;password='';passwordInput.value='';passwordInput.type='password';togglePassword.textContent='显示';togglePassword.setAttribute('aria-label','显示密码');togglePassword.setAttribute('aria-pressed','false');

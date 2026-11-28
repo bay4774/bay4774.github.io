@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readLovePassword, resolveSourceFile } from './prepare-love.mjs';
+import { resolveSourceFile } from './prepare-love.mjs';
 import { encryptLovePayload } from '../src/lib/love-crypto.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -113,13 +113,35 @@ export async function buildGrowthPayload(content, sourceDirectory = privateDirec
   return { ...normalized, photos };
 }
 
+/** The growth book has its own credential; never fall back to the main album. */
+export async function readGrowthPassword(passwordFile = path.join(privateDirectory, 'password.txt')) {
+  let password;
+  if (process.env.GROWTH_PASSWORD !== undefined) {
+    password = process.env.GROWTH_PASSWORD;
+  } else {
+    try {
+      // Remove a text editor's BOM/final line ending while preserving password whitespace.
+      password = (await readFile(passwordFile, 'utf8')).replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        throw new Error('请设置 GROWTH_PASSWORD，或创建 .private/love/growth/password.txt。');
+      }
+      throw error;
+    }
+  }
+  if (!password.length || /[\r\n]/.test(password)) {
+    throw new Error('成长相册密码必须是一行非空文字。');
+  }
+  return password;
+}
+
 export async function prepareGrowth({
   sourceDirectory = privateDirectory,
   contentFile = path.join(privateDirectory, 'content.json'),
   outputDirectory = path.join(projectRoot, 'public/love/growth'),
   password,
 } = {}) {
-  const secret = password ?? await readLovePassword();
+  const secret = password ?? await readGrowthPassword();
   const content = JSON.parse((await readFile(contentFile, 'utf8')).replace(/^\uFEFF/, ''));
   const payload = await buildGrowthPayload(content, sourceDirectory);
   const encrypted = `${JSON.stringify(await encryptLovePayload(payload, secret))}\n`;
