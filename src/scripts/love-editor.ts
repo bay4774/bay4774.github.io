@@ -9,7 +9,8 @@ export interface AnniversaryValue { title:string; date:string; repeat:'once'|'ye
 type EntryType = 'photo' | 'diary' | 'anniversary';
 type Metadata = {id:string;type:EntryType;etag:string;createdAt:string};
 export type LoveEntry = Metadata & ({type:'photo';value:PhotoValue} | {type:'diary';value:DiaryValue} | {type:'anniversary';value:AnniversaryValue});
-export interface LoveEditorOptions { config:{apiUrl:string;token:string}; password:string; signal:AbortSignal; onChange:(entries:LoveEntry[])=>void; }
+export type LoveSyncState = 'loading' | 'ready' | 'error';
+export interface LoveEditorOptions { config:{apiUrl:string;token:string}; password:string; signal:AbortSignal; onChange:(entries:LoveEntry[],state:LoveSyncState)=>void; }
 let nextField = 0;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -68,7 +69,7 @@ export function createLoveEditor(options:LoveEditorOptions) {
   const active=()=>!stopped&&!controller.signal.aborted;
   const assertActive=()=>{if(!active())throw new DOMException('已锁定。','AbortError');};
   const snapshot=()=>[...records.values()].map(item=>({...item,value:{...item.value}})) as LoveEntry[];
-  function notify() { if(!active())return;renderDiaries();options.onChange(snapshot()); }
+  function notify(state:LoveSyncState = syncComplete ? 'ready' : syncHadFailure ? 'error' : 'loading') { if(!active())return;renderDiaries();options.onChange(snapshot(),state); }
   function setMessage(node:HTMLElement,text:string,error=false) {if(!active())return;node.textContent=text;node.classList.toggle('is-error',error);}
   async function api(path:string,init:RequestInit={}) {
     assertActive();const headers=new Headers(init.headers);headers.set('Authorization',`Bearer ${token}`);
@@ -115,7 +116,7 @@ export function createLoveEditor(options:LoveEditorOptions) {
   }
   async function start() {
     if(syncing||!active())return;
-    syncing=true;refresh.disabled=true;setMessage(syncText,'正在同步你们的共同记录…');
+    syncing=true;refresh.disabled=true;setMessage(syncText,'正在同步你们的共同记录…');notify('loading');
     const atStart=new Map(mutations);let failures=0;
     try {
       const found=new Map<string,Metadata>(),seenCursors=new Set<string>();let cursor:string|null=null;
