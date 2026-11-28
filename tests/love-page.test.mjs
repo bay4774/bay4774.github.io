@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { resolveSourceFile } from '../scripts/prepare-love.mjs';
 
 const root = path.resolve(process.env.TEST_DIST || 'dist');
 const base = (process.env.BASE_PATH || '/').replace(/^\/?/, '/').replace(/\/+$/, '') || '';
@@ -31,11 +33,19 @@ test('the home links to a locked love page with no pre-rendered private media', 
 });
 
 test('published love resources contain only fixed authenticated encryption envelopes', async () => {
+  const rootEntries = await readdir(root);
+  assert.equal(rootEntries.some(name => name.toLowerCase() === 'her image'), false,
+    'Do not publish the original growth photograph upload directory');
   const entries = await readdir(path.join(root, 'love'), { withFileTypes: true });
-  assert.deepEqual(entries.map(entry => entry.name).sort(), ['index.html', 'song.json', 'vault.json'],
+  assert.deepEqual(entries.map(entry => entry.name).sort(), ['growth', 'index.html', 'song.json', 'vault.json'],
     'Do not publish source photos, music, passwords, or plaintext manifests alongside the gate');
+  assert.ok(entries.find(entry => entry.name === 'growth')?.isDirectory());
+  const growthEntries = await readdir(path.join(root, 'love/growth'), { withFileTypes: true });
+  assert.deepEqual(growthEntries.map(entry => entry.name).sort(), ['index.html', 'vault.json'],
+    'The growth page may publish its gate and encrypted vault only');
+  assert.ok(growthEntries.every(entry => entry.isFile()), 'Growth resources must be regular files');
   const expectedKeys = ['cipher', 'ciphertext', 'iterations', 'iv', 'kdf', 'salt', 'version'].sort();
-  for (const filename of ['vault.json', 'song.json']) {
+  for (const filename of ['vault.json', 'song.json', 'growth/vault.json']) {
     const envelope = JSON.parse(await builtFile(`love/${filename}`));
     assert.deepEqual(Object.keys(envelope).sort(), expectedKeys, 'Envelope must not contain plaintext fields');
     assert.equal(envelope.version, 1);
@@ -49,6 +59,22 @@ test('published love resources contain only fixed authenticated encryption envel
       assert.equal(Buffer.from(envelope[field], 'base64').toString('base64'), envelope[field]);
     }
   }
+});
+
+test('the growth page is independently locked with no pre-rendered private media', async () => {
+  const page = await builtFile('love/growth/index.html');
+  assert.match(page, /<meta\b[^>]*name="robots"[^>]*content="noindex, nofollow, noarchive"/);
+  assert.match(page, /<(article|div|section)\b[^>]*id="growth-book"[^>]*\bhidden[^>]*>\s*<\/\1>/,
+    'The private growth content must be empty and hidden in generated HTML');
+  const passwordInput = page.match(/<input\b[^>]*id="growth-password"[^>]*>/)?.[0];
+  assert.ok(passwordInput, 'The growth gate must contain a password field');
+  assert.match(passwordInput, /type="password"/);
+  assert.doesNotMatch(passwordInput, /\bvalue\s*=/);
+  assert.ok(page.includes(`data-vault-url="${base}/love/growth/vault.json"`));
+  assert.ok(page.includes(`href="${base}/love/"`), 'The growth page must link back to the private album');
+  assert.doesNotMatch(page, /<(?:audio|video)\b|data:(?:image|audio)\//i);
+  assert.doesNotMatch(page, /<img\b[^>]*\bsrc\s*=/i);
+  assert.doesNotMatch(page, /\.private[\\/]|password\.txt|LOVE_PASSWORD/);
 });
 
 test('private source excerpts never enter published HTML, scripts, or data', async () => {
@@ -120,6 +146,68 @@ test('private source excerpts never enter published HTML, scripts, or data', asy
       // Report the source category only: never print private text on failure.
       assert.equal(Boolean(leak), false,
         `Private ${leak?.kind || 'content'} was found in generated file ${path.relative(root, filename)}`);
+      checked++;
+    }
+  }
+  await visit(root);
+  assert.ok(checked > 0);
+});
+
+test('growth prose and original photographs never enter published files in plaintext', async () => {
+  const privateRoot = path.resolve('.private/love/growth');
+  let content;
+  try { content = JSON.parse(await readFile(path.join(privateRoot, 'content.json'), 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  const checks = [];
+  function add(kind, values) {
+    for (const value of values) {
+      if (typeof value !== 'string' || !value.trim()) continue;
+      // Check source text and the normal JSON/HTML serializations of it.
+      const escaped = value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+      // Tiny chapter labels can also occur as ordinary words in unrelated public
+      // articles. Check complete string/text-node forms rather than substrings.
+      const candidates = value.length >= 12
+        ? [value, JSON.stringify(value).slice(1, -1), escaped]
+        : [JSON.stringify(value), `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`, `>${escaped}<`];
+      for (const candidate of new Set(candidates)) {
+        checks.push({ kind, bytes: Buffer.from(candidate, 'utf8') });
+      }
+    }
+  }
+  add('growth introduction', [content.title, content.subtitle, content.intro, content.chronologyNote]);
+  add('growth chapters', (content.chapters || []).flatMap(chapter => [chapter.title, chapter.subtitle, chapter.description, chapter.note]));
+  add('growth photo titles and captions', (content.photos || []).flatMap(photo => [photo.title, photo.caption]));
+  add('growth photo periods', (content.photos || []).map(photo => photo.period));
+  add('growth closing', [content.closing?.title, ...(content.closing?.paragraphs || [])]);
+  add('growth source paths', (content.photos || []).flatMap(photo => [photo.source,
+    typeof photo.source === 'string' ? path.posix.basename(photo.source.replaceAll('\\', '/')) : undefined,
+    photo.originalFilename,
+  ]));
+  assert.ok(checks.some(check => check.kind === 'growth introduction'), 'Growth privacy checks need a private introduction canary');
+  assert.ok(checks.some(check => check.kind === 'growth chapters'), 'Growth privacy checks need private chapter canaries');
+  assert.ok(checks.some(check => check.kind === 'growth closing'), 'Growth privacy checks need private closing canaries');
+  const originals = new Set();
+  for (const photo of content.photos || []) {
+    const filename = await resolveSourceFile(privateRoot, photo.source);
+    const bytes = await readFile(filename);
+    originals.add(createHash('sha256').update(bytes).digest('hex'));
+  }
+  assert.ok(originals.size > 0, 'Growth privacy checks need original photograph fingerprints');
+  let checked = 0;
+  async function visit(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const filename = path.join(directory, entry.name);
+      if (entry.isDirectory()) { await visit(filename); continue; }
+      const bytes = await readFile(filename);
+      const matchesOriginal = originals.has(createHash('sha256').update(bytes).digest('hex'));
+      assert.equal(matchesOriginal, false,
+        'An original growth photograph was found in the generated site');
+      if (/\.(?:html|js|mjs|json|map|txt|xml|css|webmanifest)$/.test(entry.name)) {
+        const leak = checks.find(check => bytes.includes(check.bytes));
+        // Never print the actual private excerpt or source filename on failure.
+        assert.equal(Boolean(leak), false,
+          'Private growth content was found in the generated site');
+      }
       checked++;
     }
   }

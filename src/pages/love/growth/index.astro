@@ -1,0 +1,65 @@
+---
+import { withBase } from '../../../lib/paths';
+import '../../../styles/love-growth.css';
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="description" content="一本需要密码才能翻开的私人成长相册。" />
+    <meta name="theme-color" content="#8f3249" />
+    <link rel="icon" href={withBase('/favicon.svg')} type="image/svg+xml" />
+    <title>成长相册 · 写给她</title>
+  </head>
+  <body>
+    <a class="growth-skip" href="#growth-main">跳至正文</a>
+    <header class="growth-header">
+      <a class="growth-brand" href={withBase('/love/')}>写给她</a>
+      <nav aria-label="页面导航">
+        <button id="lock-growth" type="button" hidden>收起相册</button>
+        <a href={withBase('/love/')}>返回纪念册 <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main id="growth-main" data-vault-url={withBase('/love/growth/vault.json')}>
+      <section id="growth-gate" class="growth-gate" aria-labelledby="growth-gate-title">
+        <div class="closed-cover">
+          <span class="cover-bookmark" aria-hidden="true"></span>
+          <h1 id="growth-gate-title">每一页，<br />都是你。</h1>
+          <p>一本私人的成长相册</p>
+          <span class="cover-bottom">那些被好好收藏的时光</span>
+        </div>
+        <div class="gate-inside">
+          <form id="growth-form" aria-describedby="growth-message">
+            <h2>从这一页开始</h2>
+            <p>输入纪念册的访问密码，<br />慢慢翻看那些珍贵的片段。</p>
+            <label for="growth-password">访问密码</label>
+            <div class="growth-password-field">
+              <input id="growth-password" type="password" autocomplete="current-password" required aria-describedby="growth-message" />
+              <button id="growth-show-password" type="button" aria-label="显示密码" aria-pressed="false">显示</button>
+            </div>
+            <button id="growth-unlock" class="growth-button primary" type="submit">翻开相册 <span aria-hidden="true">↗</span></button>
+            <p id="growth-message" role="status" aria-live="polite"></p>
+            <p class="gate-footnote">使用与恋爱纪念册相同的密码。</p>
+          </form>
+          <noscript><p>请启用 JavaScript，以便在本机解密并查看相册。</p></noscript>
+        </div>
+      </section>
+      <article id="growth-book" class="growth-book" hidden></article>
+    </main>
+    <footer class="growth-footer"><span>把时光留在相册里。</span><a href={withBase('/love/')}>回到我们的纪念册 ↗</a></footer>
+    <dialog id="growth-photo-dialog" class="growth-photo-dialog" aria-labelledby="growth-photo-title">
+      <div class="growth-dialog-toolbar">
+        <span id="growth-photo-position" aria-live="polite"></span>
+        <div><button id="growth-photo-zoom" type="button" aria-pressed="false">放大查看</button><button id="growth-photo-close" type="button">关闭 ×</button></div>
+      </div>
+      <div id="growth-photo-viewport" class="growth-photo-viewport"><img id="growth-photo-large" alt="" /></div>
+      <div class="growth-dialog-bottom">
+        <div><h2 id="growth-photo-title"></h2><p id="growth-photo-caption"></p></div>
+        <div class="growth-photo-controls"><button id="growth-photo-previous" type="button" aria-label="上一张照片">←</button><button id="growth-photo-next" type="button" aria-label="下一张照片">→</button></div>
+      </div>
+    </dialog>
+    <script src="../../../scripts/love-growth.ts"></script>
+  </body>
+</html>

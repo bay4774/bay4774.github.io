@@ -144,6 +144,11 @@ function overview(data: Story) {
   const photo = e('figure', 'cover-photo'), heroIndex = Math.min(Math.max(data.heroPhotoIndex ?? 0, 0), data.photos.length - 1);
   photo.append(imageButton(heroIndex, false), e('figcaption', '', '你在镜头里，也在我想认认真真过好的日子里。'));
   cover.append(words, photo); panel.append(cover, stats);
+  const growth = e('aside', 'growth-entry'), growthWords = e('div');
+  growthWords.append(e('h3', '', '她的成长相册'), e('p', '', '从小时候到现在，把每一个时期的她，认真收藏在独立的一册里。'));
+  const growthLink = e('a', 'love-button primary', '翻开成长相册 ↗');
+  growthLink.href = main.dataset.growthUrl!;
+  growth.append(growthWords, growthLink); panel.append(growth);
   const today = e('div', 'today-grid'), next = e('article', 'next-anniversary'), nextTitle = e('h3'), nextCount = e('strong'), nextTime = e('p');
   const nextBig = e('div', 'anniversary-big'); nextBig.append(nextCount, e('span', '', '天后'));
   next.append(nextTitle, nextBig, nextTime, go('打开纪念日日历 ↗', 'dates'));
